@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GreenGarden • Administración (CRUD + Toggle)</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    :root{ --bg:#0f172a; --panel:#111827; --muted:#94a3b8; --border:#1f2937; }
+    body{ background:var(--bg); color:#e5e7eb; }
+    .card{ background:var(--panel); border:1px solid var(--border); }
+    .form-control,.form-select{ background:#0b1220; color:#e5e7eb; border-color:var(--border); }
+    .form-control:focus,.form-select:focus{ border-color:#3b82f6; box-shadow:0 0 0 .2rem rgba(59,130,246,.25); }
+    .muted{ color:var(--muted); }
+    .badge-on{ background:#16a34a; }
+    .badge-off{ background:#dc2626; }
+    a{ color:#93c5fd; }
+    table td{ vertical-align: middle; }
+  </style>
+</head>
+<body>
+  <!-- Navbar -->
+  <nav class="navbar navbar-dark bg-dark mb-4">
+    <div class="container-fluid">
+      <a class="navbar-brand fw-bold" href="index.html">GreenGarden</a>
+      <div class="d-flex gap-2">
+        <a href="index.html" class="btn btn-outline-light btn-sm">Administración</a>
+        <a href="control.html" class="btn btn-outline-light btn-sm">Control</a>
+        <a href="monitoreo.html" class="btn btn-outline-light btn-sm">Monitoreo</a>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container py-4">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+      <div>
+        <h1 class="h3 m-0">GreenGarden • Administración</h1>
+        <div class="small muted">CRUD de dispositivos IoT + Toggle de estado • MockAPI</div>
+      </div>
+      <div class="text-end">
+        <div class="small muted">Base:</div>
+        <code id="baseInfo"></code>
+      </div>
+    </div>
+
+    <!-- Config -->
+    <div class="card mb-4">
+      <div class="card-body">
+        <form id="cfgForm" class="row g-2 align-items-end">
+          <div class="col-12 col-lg-6">
+            <label class="form-label">API Base</label>
+            <input class="form-control" id="apiBase" value="https://68bb0de884055bce63f10542.mockapi.io/api/v1" />
+          </div>
+          <div class="col-6 col-lg-3">
+            <label class="form-label">Resource dispositivos</label>
+            <input class="form-control" id="resDispositivos" value="dispositivos_IoT" />
+          </div>
+          <div class="col-6 col-lg-3">
+            <label class="form-label">Resource estatus</label>
+            <input class="form-control" id="resEstatus" value="statuslogs" />
+          </div>
+          <div class="col-12 col-lg-2 d-grid mt-2">
+            <button class="btn btn-primary" type="submit">Aplicar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="row g-3">
+      <div class="col-lg-5">
+        <!-- Crear -->
+        <div class="card h-100">
+          <div class="card-header">Nuevo dispositivo</div>
+          <div class="card-body">
+            <form id="createForm" class="row g-2">
+              <div class="col-12">
+                <label class="form-label">Nombre</label>
+                <input class="form-control" name="nombre" placeholder="Bomba de riego" required />
+              </div>
+              <div class="col-md-6">
+                <label class="form-label">Tipo</label>
+                <select class="form-select" name="tipo" required>
+                  <option value="bomba">bomba</option>
+                  <option value="luz">luz</option>
+                  <option value="sensor">sensor</option>
+                </select>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label">Estado</label>
+                <select class="form-select" name="estado" required>
+                  <option value="OFF">OFF</option>
+                  <option value="ON">ON</option>
+                </select>
+              </div>
+              <div class="col-12">
+                <label class="form-label">Valor (solo sensores)</label>
+                <input class="form-control" name="valor" type="number" placeholder="ej. 45" />
+              </div>
+              <div class="col-12 d-grid">
+                <button class="btn btn-success" type="submit">Crear</button>
+              </div>
+            </form>
+            <div class="small muted mt-3">Tip: No necesitas registros previos; crea aquí los primeros.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-7">
+        <!-- Lista + acciones -->
+        <div class="card h-100">
+          <div class="card-header d-flex justify-content-between align-items-center">
+            <span>Dispositivos registrados</span>
+            <div class="d-flex gap-2">
+              <button id="refreshBtn" class="btn btn-outline-info btn-sm">Actualizar</button>
+            </div>
+          </div>
+          <div class="card-body">
+            <div id="emptyState" class="text-center py-5 d-none">
+              <p class="muted mb-1">No hay dispositivos aún.</p>
+              <p class="mb-0">Crea uno con el formulario de la izquierda.</p>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-dark table-striped align-middle" id="table">
+                <thead>
+                  <tr>
+                    <th style="width:60px">ID</th>
+                    <th>Nombre</th>
+                    <th style="width:120px">Tipo</th>
+                    <th style="width:110px">Estado</th>
+                    <th style="width:120px">Valor</th>
+                    <th class="text-end" style="width:220px">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody id="tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ===== Config =====
+    const LS_KEY = 'gg_cfg_v1';
+    const defaultCfg = {
+      apiBase: 'https://68bb0de884055bce63f10542.mockapi.io/api/v1',
+      resDispositivos: 'dispositivos_IoT',
+      resEstatus: 'statuslogs',
+    };
+
+    function loadCfg(){ try{ return JSON.parse(localStorage.getItem(LS_KEY)) || {...defaultCfg}; }catch{ return {...defaultCfg}; } }
+    function saveCfg(cfg){ localStorage.setItem(LS_KEY, JSON.stringify(cfg)); }
+
+    let cfg = loadCfg();
+
+    // ===== Helpers =====
+    const el = s => document.querySelector(s);
+    const baseUrl = () => cfg.apiBase.replace(/\/$/, '');
+    const urlDisp = () => `${baseUrl()}/${cfg.resDispositivos}`;
+    const urlEst  = () => `${baseUrl()}/${cfg.resEstatus}`;
+    const badge = (s) => s === 'ON' ? '<span class="badge badge-on">ON</span>' : '<span class="badge badge-off">OFF</span>';
+    const nowISO = () => new Date().toISOString();
+
+    function setBaseInfo(){ el('#baseInfo').textContent = `${urlDisp()}  |  ${urlEst()}`; }
+
+    async function api(method, url, body){
+      const init = { method, headers: { 'Content-Type': 'application/json' } };
+      if(body !== undefined) init.body = JSON.stringify(body);
+      const res = await fetch(url, init);
+      if(!res.ok){
+        const text = await res.text().catch(()=> '');
+        throw new Error(`${method} ${url} -> ${res.status} ${text}`);
+      }
+      return res.json();
+    }
+
+    // ===== CRUD =====
+    async function listDispositivos(){
+      const data = await api('GET', urlDisp());
+      renderTable(Array.isArray(data) ? data : []);
+    }
+
+    async function createDispositivo(payload){
+      return api('POST', urlDisp(), payload);
+    }
+
+    async function updateDispositivo(id, patch){
+      return api('PUT', `${urlDisp()}/${id}`, patch);
+    }
+
+    async function deleteDispositivo(id){
+      return api('DELETE', `${urlDisp()}/${id}`);
+    }
+
+    // ===== Estatus log =====
+    async function logEstatus(dispositivo, nuevoEstado){
+      const body = {
+        dispositivoId: String(dispositivo.id),
+        estado: nuevoEstado,
+        valor: dispositivo.tipo === 'sensor' ? Number(dispositivo.valor ?? 0) : undefined,
+        timestamp: nowISO(),
+      };
+      Object.keys(body).forEach(k => body[k] === undefined && delete body[k]);
+      try{ await api('POST', urlEst(), body); }catch(e){ console.warn('No se pudo registrar en statuslogs:', e.message); }
+    }
+
+    // ===== Render =====
+    function renderTable(rows){
+      const tbody = el('#tbody');
+      tbody.innerHTML = '';
+      if(rows.length === 0){ el('#emptyState').classList.remove('d-none'); return; }
+      el('#emptyState').classList.add('d-none');
+      for(const d of rows){
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${d.id ?? ''}</td>
+          <td><input class="form-control form-control-sm" value="${d.nombre ?? ''}" data-k="nombre" data-id="${d.id}"></td>
+          <td>
+            <select class="form-select form-select-sm" data-k="tipo" data-id="${d.id}">
+              ${['bomba','luz','sensor'].map(t => `<option ${d.tipo===t?'selected':''}>${t}</option>`).join('')}
+            </select>
+          </td>
+          <td class="fw-bold">${badge(d.estado)}</td>
+          <td><input class="form-control form-control-sm" type="number" value="${d.valor ?? ''}" data-k="valor" data-id="${d.id}"></td>
+          <td class="text-end">
+            <div class="btn-group btn-group-sm">
+              <button class="btn btn-outline-warning" data-act="toggle" data-id="${d.id}" data-estado="${d.estado}">Toggle</button>
+              <button class="btn btn-outline-primary" data-act="save" data-id="${d.id}">Guardar</button>
+              <button class="btn btn-outline-danger" data-act="del" data-id="${d.id}">Eliminar</button>
+            </div>
+          </td>`;
+        tbody.appendChild(tr);
+      }
+    }
+
+    // ===== Events =====
+    el('#cfgForm').addEventListener('submit', async (ev)=>{
+      ev.preventDefault();
+      cfg.apiBase = el('#apiBase').value.trim();
+      cfg.resDispositivos = el('#resDispositivos').value.trim();
+      cfg.resEstatus = el('#resEstatus').value.trim();
+      saveCfg(cfg); setBaseInfo(); listDispositivos().catch(console.error);
+    });
+
+    el('#createForm').addEventListener('submit', async (ev)=>{
+      ev.preventDefault();
+      const fd = new FormData(ev.target);
+      const payload = {
+        nombre: fd.get('nombre')?.toString().trim(),
+        tipo: fd.get('tipo')?.toString().trim(),
+        estado: fd.get('estado')?.toString().trim(),
+      };
+      const valor = fd.get('valor');
+      if(valor !== null && valor !== '' && !isNaN(Number(valor))) payload.valor = Number(valor);
+
+      try{
+        const created = await createDispositivo(payload);
+        ev.target.reset();
+        await listDispositivos();
+        await logEstatus(created, created.estado || 'OFF');
+      }catch(e){ alert('Error al crear: '+ e.message); }
+    });
+
+    el('#refreshBtn').addEventListener('click', ()=> listDispositivos().catch(console.error));
+
+    el('#table').addEventListener('click', async (ev)=>{
+      const btn = ev.target.closest('button');
+      if(!btn) return;
+      const id = btn.getAttribute('data-id');
+      const act = btn.getAttribute('data-act');
+      const row = btn.closest('tr');
+      if(!id || !row) return;
+
+      if(act === 'del'){
+        if(!confirm('¿Eliminar dispositivo #' + id + '?')) return;
+        try{ await deleteDispositivo(id); await listDispositivos(); }
+        catch(e){ alert('Error al eliminar: ' + e.message); }
+        return;
+      }
+
+      const getVal = (k)=> row.querySelector(`[data-k="${k}"][data-id="${id}"]`);
+      const patch = {
+        nombre: getVal('nombre')?.value ?? undefined,
+        tipo: getVal('tipo')?.value ?? undefined,
+        valor: (()=>{
+          const v = getVal('valor')?.value;
+          return v === '' ? undefined : Number(v);
+        })(),
+      };
+
+      if(act === 'save'){
+        try{ await updateDispositivo(id, patch); await listDispositivos(); }
+        catch(e){ alert('Error al guardar: ' + e.message); }
+        return;
+      }
+
+      if(act === 'toggle'){
+        try{
+          const current = await api('GET', `${urlDisp()}/${id}`);
+          const nuevoEstado = current.estado === 'ON' ? 'OFF' : 'ON';
+          const updated = await updateDispositivo(id, { ...patch, estado: nuevoEstado });
+          await logEstatus(updated, nuevoEstado);
+          await listDispositivos();
+        }catch(e){ alert('Error al cambiar estado: ' + e.message); }
+        return;
+      }
+    });
+
+    // Init
+    setBaseInfo();
+    listDispositivos().catch(err=>{
+      console.error(err);
+      alert('No se pudo conectar con MockAPI. Verifica la URL en la sección de configuración.');
+    });
+  </script>
+</body>
+</html>
